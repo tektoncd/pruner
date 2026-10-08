@@ -37,6 +37,10 @@ metadata:
 Invalid pruner ConfigMap labels: ConfigMap must have label app.kubernetes.io/part-of=tekton-pruner
 ```
 
+**Why the labels matter:** the webhook only receives ConfigMaps that carry these labels. A ConfigMap created *without* them never reaches the webhook, so it is never validated. To make sure unvalidated settings are never applied, the pruner controller **ignores** any pruner ConfigMap that is missing the labels (or has the wrong `config-type` for its kind), even if its name is correct. It logs a warning and does not load it.
+
+**Changing labels on an existing config:** an update that removes or changes the labels of a pruner ConfigMap is rejected with the error above. Otherwise the ConfigMap could drop out of webhook coverage and later edits or deletes would skip validation.
+
 ### 2. Selector Restrictions
 
 **CRITICAL:** Selectors (matchLabels/matchAnnotations) are ONLY supported in namespace-level ConfigMaps (`tekton-pruner-namespace-spec`), NOT in global ConfigMaps.
@@ -123,7 +127,7 @@ Namespace config must be named 'tekton-pruner-namespace-spec', got: pruner-confi
 - System namespaces: `kube-*`, `openshift-*`
 - Tekton namespaces: `tekton-pipelines`, `tekton-*`
 
-Attempting to create a namespace-level config in these locations will be rejected.
+Attempting to create a namespace-level config in these locations will be rejected. Some of these namespaces (for example `kube-system`) are excluded from the webhook entirely, so the pruner controller also ignores any namespace-level config it finds in a forbidden namespace.
 
 **Error example:**
 ```
@@ -143,6 +147,8 @@ The webhook validates configuration data including:
 ### 6. Deletion Protection
 
 The webhook prevents deletion of the global config if namespace-level configs still exist. You must delete all namespace configs before deleting the global config. Namespace configs can be deleted without restrictions.
+
+Only namespace configs that carry the required labels are counted, because those are the only ones the controller loads. Global ConfigMaps owned by the Tekton operator (a `TektonInstallerSet`) can always be deleted, since the operator recreates them.
 
 ### 7. Global Config Enforcement
 
@@ -210,44 +216,53 @@ kubectl logs -n tekton-pipelines -l app.kubernetes.io/component=webhook
 
 ### Test Validation
 
-Create an invalid ConfigMap to verify webhook is functioning:
+Create a labeled but invalid namespace ConfigMap to verify the webhook is functioning (the labels are needed, otherwise the request never reaches the webhook):
 
 ```bash
+kubectl create namespace pruner-webhook-test
 cat <<EOF | kubectl apply -f -
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: tekton-pruner-default-spec
-  namespace: tekton-pipelines
+  name: tekton-pruner-namespace-spec
+  namespace: pruner-webhook-test
+  labels:
+    app.kubernetes.io/part-of: tekton-pruner
+    pruner.tekton.dev/config-type: namespace
 data:
-  global-config: |
-    ttlSecondsAfterFinished: 300
+  ns-config: |
+    ttlSecondsAfterFinished: -1
 EOF
+kubectl delete namespace pruner-webhook-test
 ```
 
-Expected error: `admission webhook denied the request: Invalid pruner ConfigMap labels`
+Expected error: `admission webhook ... denied the request: Invalid pruner configuration: ...`
 
-## Bypassing Validation (Not Recommended)
+### Pruning Stopped or a Namespace Config Is Ignored
 
-**Warning:** Bypassing validation can lead to misconfigured pruner behavior and should only be done in emergency situations.
+The controller ignores pruner ConfigMaps that do not carry the required labels (see [Required Labels](#1-required-labels)). If the global config is ignored, no pruning settings are loaded. Look for warnings such as `Rejecting global ConfigMap with invalid labels` or `Ignoring namespace pruner ConfigMap that is not eligible to be loaded` in the controller logs.
 
-To temporarily bypass validation:
+List pruner ConfigMaps together with their labels:
 
-1. Remove the identifying label:
-   ```bash
-   kubectl label cm tekton-pruner-default-spec -n tekton-pipelines \
-     app.kubernetes.io/part-of-
-   ```
+```bash
+kubectl get cm -A --field-selector metadata.name=tekton-pruner-default-spec \
+  -L app.kubernetes.io/part-of,pruner.tekton.dev/config-type
+kubectl get cm -A --field-selector metadata.name=tekton-pruner-namespace-spec \
+  -L app.kubernetes.io/part-of,pruner.tekton.dev/config-type
+```
 
-2. Make necessary changes
+Add any missing labels (adding them is validated by the webhook like any other update):
 
-3. Re-add the label:
-   ```bash
-   kubectl label cm tekton-pruner-default-spec -n tekton-pipelines \
-     app.kubernetes.io/part-of=tekton-pruner
-   ```
+```bash
+kubectl label cm tekton-pruner-default-spec -n tekton-pipelines \
+  app.kubernetes.io/part-of=tekton-pruner pruner.tekton.dev/config-type=global
+kubectl label cm tekton-pruner-namespace-spec -n <namespace> \
+  app.kubernetes.io/part-of=tekton-pruner pruner.tekton.dev/config-type=namespace
+```
 
-**Note:** The pruner controller will not process ConfigMaps without proper labels.
+## Bypassing Validation
+
+Validation cannot be bypassed by editing labels. Removing or changing the labels of a pruner ConfigMap is rejected by the webhook. A ConfigMap created without the labels skips the webhook, but the controller ignores it, so its settings never take effect. To change a configuration, fix the values so they pass validation.
 
 ## Best Practices
 

@@ -37,6 +37,9 @@ kind: ConfigMap
 metadata:
   name: tekton-pruner-default-spec
   namespace: tekton-pipelines
+  labels:                                  # required: the controller ignores unlabeled pruner ConfigMaps
+    app.kubernetes.io/part-of: tekton-pruner
+    pruner.tekton.dev/config-type: global  # "namespace" for tekton-pruner-namespace-spec
 data:
   global-config: |
     enforcedConfigLevel: global
