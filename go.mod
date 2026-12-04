@@ -15,7 +15,7 @@ require (
 	k8s.io/api v0.35.11
 	k8s.io/apimachinery v0.37.2
 	k8s.io/client-go v0.35.11
-	k8s.io/code-generator v0.35.10
+	k8s.io/code-generator v0.35.11
 	k8s.io/kube-openapi v0.0.0-20260821135717-be32def86098
 	k8s.io/utils v0.0.0-20260626114624-be93311217bd
 	knative.dev/pkg v0.0.0-20260918182429-5dc1978f0042
