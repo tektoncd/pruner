@@ -36,12 +36,7 @@ func NewController(ctx context.Context, cmw configmap.Watcher) *controller.Impl 
 	// The informer will only watch namespaces specified via injection.WithNamespaceScope()
 	_, err := configMapInformer.Informer().AddEventHandler(cache.FilteringResourceEventHandler{
 		FilterFunc: func(obj interface{}) bool {
-			cm, ok := obj.(*corev1.ConfigMap)
-			if !ok {
-				return false
-			}
-			// Only react to ConfigMaps with the namespace-level pruner config name
-			return cm.Name == config.PrunerNamespaceConfigMapName
+			return isNamespacePrunerConfigMap(logger, obj)
 		},
 		Handler: cache.ResourceEventHandlerFuncs{
 			AddFunc:    func(obj interface{}) { impl.Enqueue(obj) },
@@ -82,4 +77,28 @@ func NewController(ctx context.Context, cmw configmap.Watcher) *controller.Impl 
 	}
 
 	return impl
+}
+
+// isNamespacePrunerConfigMap passes only eligible tekton-pruner-namespace-spec ConfigMaps.
+// If labels are removed later, client-go delivers it as a delete and the reconciler evicts it.
+func isNamespacePrunerConfigMap(logger *zap.SugaredLogger, obj interface{}) bool {
+	// Unwrap tombstones (deletes missed by the watch)
+	if tombstone, ok := obj.(cache.DeletedFinalStateUnknown); ok {
+		obj = tombstone.Obj
+	}
+
+	cm, ok := obj.(*corev1.ConfigMap)
+	if !ok {
+		return false
+	}
+	if cm.Name != config.PrunerNamespaceConfigMapName {
+		return false
+	}
+
+	if err := config.ValidateNamespaceConfigMapEligibility(cm); err != nil {
+		logger.Warnw("Ignoring namespace pruner ConfigMap that is not eligible to be loaded",
+			"name", cm.Name, "namespace", cm.Namespace, "error", err)
+		return false
+	}
+	return true
 }

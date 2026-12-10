@@ -817,13 +817,213 @@ func TestValidateNamespaceForConfig_AdditionalCases(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateNamespaceForConfig(tt.namespace)
+			err := config.ValidateNamespaceForConfig(tt.namespace)
 			if (err != nil) != tt.wantErr {
-				t.Errorf("validateNamespaceForConfig() error = %v, wantErr %v", err, tt.wantErr)
+				t.Errorf("ValidateNamespaceForConfig() error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
 			if tt.wantErr && err != nil && !contains(err.Error(), tt.errMsg) {
-				t.Errorf("validateNamespaceForConfig() error = %v, want to contain %v", err.Error(), tt.errMsg)
+				t.Errorf("ValidateNamespaceForConfig() error = %v, want to contain %v", err.Error(), tt.errMsg)
+			}
+		})
+	}
+}
+
+// makeUpdateAdmissionRequest builds an UPDATE request with old and new objects.
+func makeUpdateAdmissionRequest(t *testing.T, oldObj, newObj runtime.Object) *admissionv1.AdmissionRequest {
+	req := makeAdmissionRequest(t, newObj, admissionv1.Update)
+	oldBytes, err := json.Marshal(oldObj)
+	if err != nil {
+		t.Fatalf("Failed to marshal old object: %v", err)
+	}
+	req.OldObject = runtime.RawExtension{Raw: oldBytes}
+	return req
+}
+
+// makeDeleteAdmissionRequest builds a DELETE request (object in OldObject).
+func makeDeleteAdmissionRequest(t *testing.T, obj runtime.Object) *admissionv1.AdmissionRequest {
+	objBytes, err := json.Marshal(obj)
+	if err != nil {
+		t.Fatalf("Failed to marshal object: %v", err)
+	}
+	return &admissionv1.AdmissionRequest{
+		UID:       "test-uid",
+		Kind:      metav1.GroupVersionKind{Group: "", Version: "v1", Kind: "ConfigMap"},
+		Operation: admissionv1.Delete,
+		OldObject: runtime.RawExtension{Raw: objBytes},
+	}
+}
+
+func prunerLabels(configType string) map[string]string {
+	return map[string]string{
+		config.LabelPartOf:     config.LabelPartOfValue,
+		config.LabelConfigType: configType,
+	}
+}
+
+// TestValidateConfigMap_Admit_UpdateLabelChanges verifies updates that strip or change labels are rejected.
+func TestValidateConfigMap_Admit_UpdateLabelChanges(t *testing.T) {
+	globalData := map[string]string{config.PrunerGlobalConfigKey: `ttlSecondsAfterFinished: 3600`}
+	nsData := map[string]string{config.PrunerNamespaceConfigKey: `ttlSecondsAfterFinished: 300`}
+
+	tests := []struct {
+		name        string
+		cmName      string
+		namespace   string
+		data        map[string]string
+		oldLabels   map[string]string
+		newLabels   map[string]string
+		wantAllowed bool
+	}{
+		{
+			name:      "global: part-of label removed",
+			cmName:    config.PrunerConfigMapName,
+			namespace: system.Namespace(),
+			data:      globalData,
+			oldLabels: prunerLabels(config.LabelConfigTypeGlobal),
+			newLabels: map[string]string{config.LabelConfigType: config.LabelConfigTypeGlobal},
+		},
+		{
+			name:      "global: part-of label changed",
+			cmName:    config.PrunerConfigMapName,
+			namespace: system.Namespace(),
+			data:      globalData,
+			oldLabels: prunerLabels(config.LabelConfigTypeGlobal),
+			newLabels: map[string]string{
+				config.LabelPartOf:     "something-else",
+				config.LabelConfigType: config.LabelConfigTypeGlobal,
+			},
+		},
+		{
+			name:      "global: all labels removed",
+			cmName:    config.PrunerConfigMapName,
+			namespace: system.Namespace(),
+			data:      globalData,
+			oldLabels: prunerLabels(config.LabelConfigTypeGlobal),
+			newLabels: nil,
+		},
+		{
+			name:      "namespace: part-of label removed",
+			cmName:    config.PrunerNamespaceConfigMapName,
+			namespace: "my-app",
+			data:      nsData,
+			oldLabels: prunerLabels(config.LabelConfigTypeNamespace),
+			newLabels: map[string]string{config.LabelConfigType: config.LabelConfigTypeNamespace},
+		},
+		{
+			name:      "namespace: config-type label removed",
+			cmName:    config.PrunerNamespaceConfigMapName,
+			namespace: "my-app",
+			data:      nsData,
+			oldLabels: prunerLabels(config.LabelConfigTypeNamespace),
+			newLabels: map[string]string{config.LabelPartOf: config.LabelPartOfValue},
+		},
+		{
+			name:      "namespace: config-type label set to unknown value",
+			cmName:    config.PrunerNamespaceConfigMapName,
+			namespace: "my-app",
+			data:      nsData,
+			oldLabels: prunerLabels(config.LabelConfigTypeNamespace),
+			newLabels: prunerLabels("foo"),
+		},
+		{
+			name:        "namespace: labels kept, data changed",
+			cmName:      config.PrunerNamespaceConfigMapName,
+			namespace:   "my-app",
+			data:        nsData,
+			oldLabels:   prunerLabels(config.LabelConfigTypeNamespace),
+			newLabels:   prunerLabels(config.LabelConfigTypeNamespace),
+			wantAllowed: true,
+		},
+		{
+			name:        "namespace: labels added to a previously unlabeled ConfigMap",
+			cmName:      config.PrunerNamespaceConfigMapName,
+			namespace:   "my-app",
+			data:        nsData,
+			oldLabels:   nil,
+			newLabels:   prunerLabels(config.LabelConfigTypeNamespace),
+			wantAllowed: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			oldCM := &corev1.ConfigMap{
+				ObjectMeta: metav1.ObjectMeta{Name: tt.cmName, Namespace: tt.namespace, Labels: tt.oldLabels},
+				Data:       tt.data,
+			}
+			newCM := oldCM.DeepCopy()
+			newCM.Labels = tt.newLabels
+
+			validator := &ValidateConfigMap{Client: fake.NewSimpleClientset()}
+			resp := validator.Admit(logtesting.TestContextWithLogger(t), makeUpdateAdmissionRequest(t, oldCM, newCM))
+
+			if resp.Allowed != tt.wantAllowed {
+				msg := ""
+				if resp.Result != nil {
+					msg = resp.Result.Message
+				}
+				t.Fatalf("Admit() allowed = %v, want %v (message: %q)", resp.Allowed, tt.wantAllowed, msg)
+			}
+			if !tt.wantAllowed && (resp.Result == nil || !contains(resp.Result.Message, "Invalid pruner ConfigMap labels")) {
+				t.Errorf("expected a label validation error, got: %+v", resp.Result)
+			}
+		})
+	}
+}
+
+// TestValidateConfigMap_Admit_DeleteGlobalConfig verifies only labeled namespace configs block global deletion.
+func TestValidateConfigMap_Admit_DeleteGlobalConfig(t *testing.T) {
+	globalCM := &corev1.ConfigMap{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      config.PrunerConfigMapName,
+			Namespace: system.Namespace(),
+			Labels:    prunerLabels(config.LabelConfigTypeGlobal),
+		},
+		Data: map[string]string{config.PrunerGlobalConfigKey: `ttlSecondsAfterFinished: 3600`},
+	}
+	nsCM := func(namespace string, labels map[string]string) *corev1.ConfigMap {
+		return &corev1.ConfigMap{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      config.PrunerNamespaceConfigMapName,
+				Namespace: namespace,
+				Labels:    labels,
+			},
+		}
+	}
+
+	tests := []struct {
+		name        string
+		existing    []runtime.Object
+		wantAllowed bool
+	}{
+		{
+			name:        "no namespace configs",
+			wantAllowed: true,
+		},
+		{
+			name:        "labeled namespace config blocks deletion",
+			existing:    []runtime.Object{nsCM("team-a", prunerLabels(config.LabelConfigTypeNamespace))},
+			wantAllowed: false,
+		},
+		{
+			name:        "unlabeled namespace config does not block deletion",
+			existing:    []runtime.Object{nsCM("team-a", nil)},
+			wantAllowed: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			validator := &ValidateConfigMap{Client: fake.NewSimpleClientset(tt.existing...)}
+			resp := validator.Admit(logtesting.TestContextWithLogger(t), makeDeleteAdmissionRequest(t, globalCM))
+
+			if resp.Allowed != tt.wantAllowed {
+				msg := ""
+				if resp.Result != nil {
+					msg = resp.Result.Message
+				}
+				t.Fatalf("Admit() allowed = %v, want %v (message: %q)", resp.Allowed, tt.wantAllowed, msg)
 			}
 		})
 	}
