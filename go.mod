@@ -12,7 +12,7 @@ require (
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/metric v1.48.0
 	go.uber.org/zap v1.28.0
-	k8s.io/api v0.35.11
+	k8s.io/api v0.35.12
 	k8s.io/apimachinery v0.37.3
 	k8s.io/client-go v0.35.11
 	k8s.io/code-generator v0.35.11
