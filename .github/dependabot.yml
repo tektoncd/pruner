@@ -45,9 +45,6 @@ updates:
           - '*'
     cooldown:
       default-days: 7
-      semver-major-days: 30
-      semver-minor-days: 7
-      semver-patch-days: 3
   - package-ecosystem: docker
     directory: /tekton
     schedule:
@@ -63,9 +60,6 @@ updates:
           - '*'
     cooldown:
       default-days: 7
-      semver-major-days: 30
-      semver-minor-days: 7
-      semver-patch-days: 3
   - package-ecosystem: gomod
     directory: /
     target-branch: release-v0.4.x
@@ -115,9 +109,6 @@ updates:
           - '*'
     cooldown:
       default-days: 7
-      semver-major-days: 30
-      semver-minor-days: 7
-      semver-patch-days: 3
   - package-ecosystem: docker
     directory: /tekton
     target-branch: release-v0.4.x
@@ -139,9 +130,6 @@ updates:
           - '*'
     cooldown:
       default-days: 7
-      semver-major-days: 30
-      semver-minor-days: 7
-      semver-patch-days: 3
   - package-ecosystem: gomod
     directory: /
     target-branch: release-v0.3.x
@@ -191,9 +179,6 @@ updates:
           - '*'
     cooldown:
       default-days: 7
-      semver-major-days: 30
-      semver-minor-days: 7
-      semver-patch-days: 3
   - package-ecosystem: docker
     directory: /tekton
     target-branch: release-v0.3.x
@@ -215,6 +200,3 @@ updates:
           - '*'
     cooldown:
       default-days: 7
-      semver-major-days: 30
-      semver-minor-days: 7
-      semver-patch-days: 3
