@@ -144,6 +144,9 @@ kind: ConfigMap
 metadata:
   name: tekton-pruner-namespace-spec
   namespace: my-app
+  labels:
+    app.kubernetes.io/part-of: tekton-pruner
+    pruner.tekton.dev/config-type: namespace
 data:
   ns-config: |
     ttlSecondsAfterFinished: 2592001   # Invalid: exceeds system maximum
