@@ -11,7 +11,7 @@ permissions: {}
       kubernetes_version:
         description: 'Kubernetes version to test with'
         required: false
-        default: 'v1.33.x'
+        default: 'v1.34.x'
       nightly_bucket:
         description: 'Oracle Cloud bucket name for builds'
         required: false
@@ -19,7 +19,7 @@ permissions: {}
         type: string
 
 env:
-  KUBERNETES_VERSION: ${{ inputs.kubernetes_version || 'v1.33.x' }}
+  KUBERNETES_VERSION: ${{ inputs.kubernetes_version || 'v1.34.x' }}
   REGISTRY: ghcr.io
   PACKAGE: github.com/${{ github.repository }}
   BUCKET: ${{ inputs.nightly_bucket || 'tekton-nightly' }}
@@ -29,7 +29,7 @@ env:
 
 jobs:
   build:
-    name: Nightly Build (K8s ${{ inputs.kubernetes_version || 'v1.33.x' }})
+    name: Nightly Build (K8s ${{ inputs.kubernetes_version || 'v1.34.x' }})
     runs-on: ubuntu-latest
     if: github.repository_owner == 'tektoncd'  # do not run this elsewhere
 
@@ -186,6 +186,7 @@ jobs:
             --workspace name=release-secret,secret=release-secret \
             --workspace name=release-images-secret,secret=release-images-secret \
             --skip-optional-workspace \
+            --use-param-defaults \
             --tasks-timeout 2h \
             --pipeline-timeout 3h \
             --output name) || {
