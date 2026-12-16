@@ -10,6 +10,6 @@ on:
 jobs:
   retest:
     name: Rerun Failed Actions
-    uses: tektoncd/plumbing/.github/workflows/_chatops_retest.yml@1cf2292a30268252a734b413b8a44f15c04d1de8 # main
+    uses: tektoncd/plumbing/.github/workflows/_chatops_retest.yml@3783823d37efdebab5dcd6c7703f7a77988d19cf # main
     secrets:
       CHATOPS_TOKEN: ${{ secrets.CHATOPS_TOKEN }}
