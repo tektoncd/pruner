@@ -1,7 +1,7 @@
 <!--
 ---
 linkTitle: "Tutorial: Namespace Configuration"
-weight: 400
+weight: 104
 ---
 -->
 
