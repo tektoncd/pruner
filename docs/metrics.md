@@ -1,3 +1,10 @@
+<!--
+---
+linkTitle: 'Metrics Reference'
+weight: 50
+---
+-->
+
 # Tekton Pruner Metrics
 
 This document describes the metrics exposed by the Tekton Pruner controller using OpenTelemetry. Metrics are available on port 9090 at `/metrics`.

@@ -1,7 +1,7 @@
 <!--
 ---
 linkTitle: "Tutorial: Resource Groups"
-weight: 500
+weight: 105
 ---
 -->
 

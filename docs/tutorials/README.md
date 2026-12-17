@@ -1,3 +1,9 @@
+<!--
+---
+linkTitle: 'Tutorials Overview'
+weight: 100
+---
+-->
 # Tekton Pruner Tutorials
 
 Welcome to the Tekton Pruner tutorials! These guides will help you understand and configure Tekton Pruner effectively for your Kubernetes cluster.
