@@ -1,3 +1,10 @@
+<!--
+---
+linkTitle: 'ConfigMap Validation'
+weight: 51
+---
+-->
+
 # ConfigMap Validation
 
 Tekton Pruner uses a ValidatingWebhook to ensure ConfigMaps meet required specifications before they are created or updated in the cluster. This document explains how the validation works and what requirements must be met.

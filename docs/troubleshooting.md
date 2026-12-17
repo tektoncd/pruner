@@ -1,3 +1,10 @@
+<!--
+---
+linkTitle: 'Troubleshooting'
+weight: 1000
+---
+-->
+
 # Troubleshooting Guide
 
 This guide helps you diagnose and resolve common issues with Tekton Pruner.
