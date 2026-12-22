@@ -61,7 +61,7 @@ jobs:
           k8s-version: ${{ env.KUBERNETES_VERSION }}
 
       - name: Set up Tekton
-        uses: tektoncd/actions/setup-tektoncd@dd92514472167b361de1c95fd31fc2ef83c282ec  # main
+        uses: tektoncd/actions/setup-tektoncd@aed363334a4b49326bd9d6bea95e7a9265bb3294  # main
         with:
           pipeline_version: latest
           setup_registry: "true"
