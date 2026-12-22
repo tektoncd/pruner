@@ -42,6 +42,14 @@ func (r *Reconciler) Reconcile(ctx context.Context, key string) error {
 		return err
 	}
 
+	// Not eligible (e.g. labels removed): evict stale config; don't requeue, retrying won't help
+	if err := config.ValidateNamespaceConfigMapEligibility(cm); err != nil {
+		logger.Warnf("Namespace ConfigMap %s/%s is not eligible to be loaded, removing any cached config: %v",
+			namespace, name, err)
+		config.PrunerConfigStore.DeleteNamespaceConfig(ctx, namespace)
+		return nil
+	}
+
 	// Load the namespace config
 	logger.Infof("Loading namespace config from ConfigMap: %s/%s", namespace, name)
 	if err := config.PrunerConfigStore.LoadNamespaceConfig(ctx, namespace, cm); err != nil {
