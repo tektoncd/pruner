@@ -24,6 +24,10 @@ ecosystems:
         update-types:
           - "version-update:semver-major"
           - "version-update:semver-minor"
+    groups:
+      kubernetes:
+        patterns:
+          - "k8s.io/*"
     cooldown:
       default-days: 7
       semver-major-days: 30
